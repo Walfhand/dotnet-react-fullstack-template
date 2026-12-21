@@ -16,6 +16,11 @@ Read [the backend guide](src/backend/AGENTS.md) and [the client guide](src/clien
 ## Coordinate changes
 
 - Keep implementation PRs in the affected children. For a coordinated review, test their exact candidate commits together. After merge, advance the parent pointers to the verified merge commits in one change. Keep unrelated pointers unchanged.
-- For private children, provision checkout credentials limited to reading each repository from the parent CI. Disable checkout credential persistence. Keep keys, tokens and local environment files out of Git.
+- Grant parent CI read access to both GHCR packages. Run CI end-to-end tests only for parent release tags, with the exact images for the pinned child commits. Keep keys, tokens and local environment files out of Git.
 - Test with Docker, Node.js 24 and .NET 11. From a configured checkout, run `dotnet test src/backend/BackendTemplate.slnx` and `make e2e-local-all`. The latter removes its own temporary volumes. Verify the child SHAs used and report any skipped checks.
 - Keep local ports bound to loopback. For a deployment behind a reverse proxy, expose only the proxy and route the public API through the configured origin. Never put a server secret in the client.
+
+## Verify a release
+
+- Keep `docker-compose.staging.yml` independent of the child checkouts. Test the file with the exact image digests before deployment using `make e2e-release`. Never rebuild images during deployment.
+- Keep host ports out of the deployment file. Only `tests/e2e/compose.yml` binds the API and client to loopback during release tests. Preserve the client’s same-origin proxy for `/api` and test it through the browser.

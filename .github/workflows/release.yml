@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.event.created && !github.event.deleted && contains(github.ref_name, '-rc.')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - name: Resolve the two published component images
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          trap 'docker logout ghcr.io' EXIT
+          python3 .github/release.py prepare
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tested-images-${{ github.run_id }}
+          path: release.json
+          if-no-files-found: error
+          overwrite: true
+      - run: make e2e-release PLAYWRIGHT_INSTALL_ARGS="--with-deps chromium"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ github.run_attempt }}
+          path: tests/e2e/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  staging:
+    needs: candidate
+    outputs:
+      deployment: ${{ steps.publish.outputs.deployment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: tested-images-${{ github.run_id }}
+      - name: Publish the tested staging Compose for the Factory
+        id: publish
+        run: python3 .github/release.py publish
+
+  verified:
+    needs: staging
+    name: Verified ${{ needs.staging.outputs.deployment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Record the exact deployment commit in the Actions run
+        env:
+          SHA: ${{ needs.staging.outputs.deployment }}
+        run: '[[ "$SHA" =~ ^[0-9a-f]{40}$ ]]'
+
+  production:
+    if: github.event.created && !github.event.deleted && !contains(github.ref_name, '-rc.')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Require an authorized stable tag
+        env:
+          APPROVER: ${{ vars.PRODUCTION_APPROVER || github.repository_owner }}
+        run: |
+          test "$GITHUB_ACTOR" = "$APPROVER"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$APPROVER"
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Promote the matching successful RC without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCTION_SIGNING_KEY: ${{ vars.PRODUCTION_SIGNING_KEY }}
+          PRODUCTION_BRANCH: deploy/production
+        run: python3 .github/release.py promote

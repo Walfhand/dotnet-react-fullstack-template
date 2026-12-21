@@ -1,8 +1,5 @@
-name: Fullstack CI
-
+name: Parent checks
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
 
@@ -10,26 +7,17 @@ permissions:
   contents: read
 
 jobs:
-  smoke:
+  distribution:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: tests/e2e/package-lock.json
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '11.0.x'
-      - run: dotnet test src/backend/BackendTemplate.slnx
-      - run: cp .env.example .env
-      - run: make e2e-local-all PLAYWRIGHT_INSTALL_ARGS="--with-deps chromium"
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: playwright-report
-          path: tests/e2e/playwright-report
-          if-no-files-found: ignore
+          persist-credentials: false
+      - run: python3 .github/release.py check
+      - run: python3 -B .github/test_release.py
+      - name: Check Compose without pulling or building
+        env:
+          BACKEND_IMAGE: test-backend
+          CLIENT_IMAGE: test-client
+        run: docker compose --env-file .env.staging.example -f docker-compose.staging.yml config --quiet
