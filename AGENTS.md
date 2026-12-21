@@ -16,7 +16,7 @@ Read [the backend guide](src/backend/AGENTS.md) and [the client guide](src/clien
 ## Coordinate changes
 
 - Keep implementation PRs in the affected children. For a coordinated review, test their exact candidate commits together. After merge, advance the parent pointers to the verified merge commits in one change. Keep unrelated pointers unchanged.
-- Grant parent CI read access to both GHCR packages. Run CI end-to-end tests only for parent release tags, with the exact images for the pinned child commits. Keep keys, tokens and local environment files out of Git.
+- Verify read access to both GHCR packages from the generated parent via the manual Parent checks workflow on main. Keep any GHCR_READ_TOKEN in the private parent’s Actions secrets. Run CI end-to-end tests only for parent release tags, with the exact images for the pinned child commits. Keep keys, tokens and local environment files out of Git.
 - Test with Docker, Node.js 24 and .NET 11. From a configured checkout, run `dotnet test src/backend/BackendTemplate.slnx` and `make e2e-local-all`. The latter removes its own temporary volumes. Verify the child SHAs used and report any skipped checks.
 - Keep local ports bound to loopback. For a deployment behind a reverse proxy, expose only the proxy and route the public API through the configured origin. Never put a server secret in the client.
 

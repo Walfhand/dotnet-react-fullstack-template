@@ -47,21 +47,27 @@ def components(repo):
     return pins
 
 
-def resolve(child, sha):
+def valid_digest(child, image):
+    return re.fullmatch(re.escape("ghcr.io/" + child) + r"@sha256:[0-9a-f]{64}", image)
+
+
+def resolve(child, sha, *, retries=30):
     package = "ghcr.io/" + child
     ref = f"{package}:sha-{sha}"
     # A tag can follow the merge before the child's image push finishes.
-    for attempt in range(31):
+    for attempt in range(retries + 1):
         if subprocess.run(["docker", "pull", "--quiet", ref]).returncode == 0:
             break
-        require(attempt < 30, f"Missing {ref}. Check the child workflow and GHCR Actions read access")
+        require(attempt < retries, f"Missing {ref}. Check the child workflow and GHCR read access")
         time.sleep(20)
     image = json.loads(run("docker", "image", "inspect", ref))[0]
     labels = image["Config"]["Labels"]
     require(labels["org.opencontainers.image.revision"] == sha and
             labels["org.opencontainers.image.source"].lower() == "https://github.com/" + child,
             f"Wrong image provenance for {ref}")
-    return next(d for d in image["RepoDigests"] if d.startswith(package + "@"))
+    digest = next((d for d in image["RepoDigests"] if valid_digest(child, d)), None)
+    require(digest, f"Missing image digest for {ref}")
+    return digest
 
 
 def render(data, tag, sha, pins):
@@ -71,8 +77,7 @@ def render(data, tag, sha, pins):
     text = git("show", "HEAD:" + COMPOSE) + "\n"
     for part, (child, commit) in pins.items():
         entry = data[part]
-        require(entry["commit"] == commit and re.fullmatch(
-            re.escape("ghcr.io/" + child) + r"@sha256:[0-9a-f]{64}", entry["image"]),
+        require(entry["commit"] == commit and valid_digest(child, entry["image"]),
             f"Invalid digest or revision for {part}")
         token = "${" + part.upper() + "_IMAGE:?Set " + part.upper() + "_IMAGE}"
         require(text.count(token) == 1, f"Expected one {token}")
@@ -172,8 +177,15 @@ def main(action):
     pins = components(repo)
     if action == "check":
         return
-    tag = os.environ["GITHUB_REF_NAME"]
     sha = os.environ["GITHUB_SHA"]
+    if action == "verify-images":
+        require(os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and
+                os.environ["GITHUB_REF"] == "refs/heads/main" and git("rev-parse", "HEAD") == sha,
+                "Image checks require the dispatched main commit")
+        for child, revision in pins.values():
+            print(f"{revision} -> {resolve(child, revision, retries=0)}")
+        return
+    tag = os.environ["GITHUB_REF_NAME"]
     validate_tag(tag, sha, VERSION if action == "promote" else RC)
     if action == "prepare":
         data = {"tag": tag, "commit": sha, "run": int(os.environ["GITHUB_RUN_ID"])}

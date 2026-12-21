@@ -25,7 +25,7 @@ Set `API_PORT` and `CLIENT_PORT` in `.env` to change the host ports. Compose inc
 
 ## Customize the submodules
 
-Creating the parent leaves both URLs pointing at the upstream templates. Before developing a product, create a repository from each child template and update the URLs and initial revisions to match your own repositories. Run `git submodule sync --recursive` on existing clones. For private projects, grant parent CI and the deployment server read access to both GHCR packages. Replace the example and its Playwright scenarios together.
+Creating the parent leaves both URLs pointing at the upstream templates. Before developing a product, create a repository from each child template and update the URLs and initial revisions to match your own repositories. Run `git submodule sync --recursive` on existing clones. For private projects, configure GHCR read access for both parent CI and the deployment server as described below. Replace the example and its Playwright scenarios together.
 
 ## Test the stack
 
@@ -39,7 +39,11 @@ Use `make e2e-release` to test the deployment Compose file with both image diges
 
 ## Releases
 
-Use the same owner for the parent and its two children, named `<parent>.backend` and `<parent>.client`. On each child, PRs check the Docker build. Successful pushes to main publish `ghcr.io/<owner>/<child>:sha-<40-character-commit>`. Enable Actions on generated repositories. For both packages, [grant the parent repository Actions read access](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility). Configure the deployment host for private pulls separately. Do not copy Docker credentials into the source tree.
+Use the same owner for the parent and its two children, named `<parent>.backend` and `<parent>.client`. On each child, PRs check the Docker build. Successful pushes to main publish `ghcr.io/<owner>/<child>:sha-<40-character-commit>`. Enable Actions on generated repositories. Configure the deployment host for private pulls separately. Do not copy Docker credentials into the source tree.
+
+Parent CI can use `GITHUB_TOKEN` with [Actions read access to both packages](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility). For a private parent owned by a user, you can instead supply a repository Actions secret named `GHCR_READ_TOKEN` with only the `read:packages` scope. This token can read every package available to its owner. Keep it out of the public template. A secret on a template is not copied into generated repositories.
+
+Run `gh workflow run fullstack-ci.yml --ref main` from the generated parent to pull and verify both pinned images on Actions without creating a release or deploying. The PR workflow skips the pull.
 
 Parent PRs only check the gitlinks, Compose and release logic. A push to main does not deploy. The Factory chooses a new RC tag on the parent after the final issue and pointer update, or on a staging request. It starts at `v0.1.0-rc.1`, increments the RC number and moves to the next patch after a stable version. The tag workflow verifies the OCI labels and pins both image digests before Playwright. Only successful runs publish a single commit to `deploy/<RC>` with `release.json` and the rendered `docker-compose.staging.yml`. The Factory verifies the exact deployment commit and requests staging through Dokploy with auto-deploy and submodules disabled. For a transient failure, rerun the same workflow and resume the same Factory task. A code change requires a new candidate.
 
