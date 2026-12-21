@@ -1,6 +1,6 @@
 # .NET + React Full-Stack Template
 
-Run a .NET 11 modular monolith, a React 19 frontend, and PostgreSQL with Docker Compose. The parent repository pins the backend and frontend as Git submodules.
+Run a .NET 11 modular monolith, a React 19 frontend, and PostgreSQL with Docker Compose. The parent pins the backend and frontend as Git submodules. The API uses QuickApi v3, Wolverine and module-owned PostgreSQL schemas. See the [project rules](AGENTS.md) and [backend rules](src/backend/AGENTS.md).
 
 | Path | Repository |
 | --- | --- |
@@ -25,8 +25,8 @@ Set `API_PORT` and `CLIENT_PORT` in `.env` to change the host ports. Compose inc
 
 ## Customize the submodules
 
-Create a repository from each child template when you want to edit its code independently. Update the corresponding URLs in `.gitmodules`, initialize or sync the submodules, and commit the child revisions in the parent.
+Creating the parent leaves both URLs pointing at the upstream templates. Before developing a product, create a repository from each child template and update the URLs and initial revisions to match your own repositories. Run `git submodule sync --recursive` on existing clones. For private projects, configure read-only CI access to each child. Replace the example and its Playwright scenarios together.
 
 ## Test the stack
 
-With Node.js 24 and Docker, run `make e2e-local-all`. Playwright checks the API contract, order creation, typed error responses, and browser access to the API. The GitHub Actions workflow also runs the backend's architecture and PostgreSQL integration tests.
+With Node.js 24 and Docker, run `make e2e-local-all`. Playwright checks the OpenAPI contract, order creation and retrieval, replacing order lines with an ETag, a stale write rejected with 412, typed ProblemDetails errors and browser access to the API. The GitHub Actions workflow also runs the backend's architecture and PostgreSQL integration tests.
