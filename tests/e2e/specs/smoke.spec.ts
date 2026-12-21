@@ -142,6 +142,12 @@ test('frontend shell is reachable', async ({page}) => {
     expect(response?.ok()).toBeTruthy();
     await expect(page.getByRole('heading', {name: 'Welcome to Your App'})).toBeVisible();
 
+    const language = page.getByRole('combobox', {name: 'Change language'});
+    await language.selectOption('fr');
+    await expect(page.getByRole('heading', {name: 'Bienvenue dans votre application'})).toBeVisible();
+    await language.selectOption('nl');
+    await expect(page.getByRole('heading', {name: 'Welkom bij uw app'})).toBeVisible();
+
     const apiStatus = await page.evaluate(async (url) => (await fetch(`${url}/alive`)).status, apiBaseUrl);
     expect(apiStatus).toBe(200);
 });

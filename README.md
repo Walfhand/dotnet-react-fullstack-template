@@ -1,6 +1,6 @@
 # .NET + React Full-Stack Template
 
-Run a .NET 11 modular monolith, a React 19 frontend, and PostgreSQL with Docker Compose. The parent pins the backend and frontend as Git submodules. The API uses QuickApi v3, Wolverine and module-owned PostgreSQL schemas. See the [project rules](AGENTS.md) and [backend rules](src/backend/AGENTS.md).
+Run a .NET 11 modular monolith, a React 19 frontend, and PostgreSQL with Docker Compose. The parent pins the backend and frontend as Git submodules. The API uses QuickApi v3, Wolverine and module-owned PostgreSQL schemas. See the [project rules](AGENTS.md), [backend rules](src/backend/AGENTS.md) and [client rules](src/client/AGENTS.md).
 
 | Path | Repository |
 | --- | --- |
@@ -29,4 +29,4 @@ Creating the parent leaves both URLs pointing at the upstream templates. Before 
 
 ## Test the stack
 
-With Node.js 24 and Docker, run `make e2e-local-all`. Playwright checks the OpenAPI contract, order creation and retrieval, replacing order lines with an ETag, a stale write rejected with 412, typed ProblemDetails errors and browser access to the API. The GitHub Actions workflow also runs the backend's architecture and PostgreSQL integration tests.
+With Node.js 24 and Docker, run `make e2e-local-all`. Playwright checks the OpenAPI contract, order creation and retrieval, replacing order lines with an ETag, a stale write rejected with 412, typed ProblemDetails errors, language switching and browser access to the API. The GitHub Actions workflow also runs the backend's architecture and PostgreSQL integration tests.

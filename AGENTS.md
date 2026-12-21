@@ -4,7 +4,7 @@
 
 This repository owns Compose, end-to-end tests, CI and two Git submodule pointers. The API and React client have independent histories. Inspect `.gitmodules`, `git ls-tree HEAD src/` and each checkout's origin and SHA before editing.
 
-Read [the backend guide](src/backend/AGENTS.md) and any client or directory-specific guides in the relevant child checkout. When working in separate worktrees, resolve the guides from the approved parent and child commits. Keep project rules in Git so contributors can follow them without a specific agent or plugin.
+Read [the backend guide](src/backend/AGENTS.md) and [the client guide](src/client/AGENTS.md), plus any directory-specific guides in the relevant child checkout. When working in separate worktrees, resolve the guides from the approved parent and child commits. Keep project rules in Git so contributors can follow them without a specific agent or plugin.
 
 ## Initialize a new product
 
