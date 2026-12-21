@@ -150,4 +150,12 @@ test('frontend shell is reachable', async ({page}) => {
 
     const apiStatus = await page.evaluate(async (url) => (await fetch(`${url}/alive`)).status, apiBaseUrl);
     expect(apiStatus).toBe(200);
+
+    // Exercise the configured browser route, including the same-origin proxy in a release.
+    const missing = await page.evaluate(async (id) => {
+        const {APP_API_URL} = (window as Window & {__APP_CONFIG__: {APP_API_URL: string}}).__APP_CONFIG__;
+        const response = await fetch(`${APP_API_URL}/orders/${id}`);
+        return {status: response.status, body: await response.json()};
+    }, randomUUID());
+    expect(missing).toMatchObject({status: 404, body: {code: 'orders.order_not_found'}});
 });
