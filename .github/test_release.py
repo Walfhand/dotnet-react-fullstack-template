@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import release
 from release import git
@@ -71,6 +71,47 @@ class ReleaseTests(unittest.TestCase):
 
         with patch.object(release, "run", stub):
             release.promote(REPO, VERSION, self.sha, self.pins, TARGET)
+
+    def test_manual_check_only_reads_pinned_images_on_main(self):
+        Path(release.MANIFEST).unlink()
+        env = dict(GITHUB_REPOSITORY=REPO, GITHUB_SHA=self.sha,
+                   GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/main")
+        with patch.dict(os.environ, env), patch.object(release, "resolve") as resolve:
+            for key, bad in [("GITHUB_REF", "refs/heads/topic"), ("GITHUB_SHA", "9"*40),
+                             ("GITHUB_EVENT_NAME", "pull_request")]:
+                with patch.dict(os.environ, {key: bad}), self.assertRaises(ValueError):
+                    release.main("verify-images")
+            resolve.assert_not_called()
+            resolve.side_effect = [self.data[part]["image"] for part in self.pins]
+            release.main("verify-images")
+            self.assertEqual(resolve.call_args_list,
+                             [call(child, sha, retries=0) for child, sha in self.pins.values()])
+        self.assertFalse(Path(release.MANIFEST).exists())
+        self.assertEqual(Path(release.COMPOSE).read_text().strip(), git("show", "HEAD:" + release.COMPOSE))
+
+    def test_check_provenance_digest_and_missing_image(self):
+        child, sha = self.pins["backend"]
+        ref = f"ghcr.io/{child}:sha-{sha}"
+        digest = self.data["backend"]["image"]
+        labels = {"org.opencontainers.image.source": "https://github.com/" + child,
+                  "org.opencontainers.image.revision": sha}
+        image = {"Config": {"Labels": labels}, "RepoDigests": [digest]}
+        with patch("release.subprocess.run") as pull, patch.object(release, "run") as inspect:
+            pull.return_value.returncode = 0
+            inspect.side_effect = lambda *args: json.dumps([image])
+            self.assertEqual(release.resolve(child, sha), digest)
+            pull.assert_called_once_with(["docker", "pull", "--quiet", ref])
+            inspect.assert_called_once_with("docker", "image", "inspect", ref)
+            for key in labels:
+                with patch.dict(labels, {key: "wrong"}), self.assertRaisesRegex(ValueError, "provenance"):
+                    release.resolve(child, sha)
+            for bad in [digest[:-1], self.data["client"]["image"]]:
+                with patch.dict(image, RepoDigests=[bad]), self.assertRaisesRegex(ValueError, "digest"):
+                    release.resolve(child, sha)
+            pull.return_value.returncode = 1
+            with self.assertRaisesRegex(ValueError, "Missing"), patch("release.time.sleep") as sleep:
+                release.resolve(child, sha, retries=0)
+            sleep.assert_not_called()
 
     def test_owner_pat_alone_cannot_approve_production(self):
         key = Path("../test-signing-key").resolve()

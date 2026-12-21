@@ -30,14 +30,9 @@ jobs:
           cache: npm
           cache-dependency-path: tests/e2e/package-lock.json
       - name: Resolve the two published component images
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          unset GHCR_TOKEN
-          trap 'docker logout ghcr.io' EXIT
-          python3 .github/release.py prepare
+        uses: ./.github/actions/resolve-images
+        with:
+          read-token: ${{ secrets.GHCR_READ_TOKEN }}
       - uses: actions/upload-artifact@v7
         with:
           name: tested-images-${{ github.run_id }}

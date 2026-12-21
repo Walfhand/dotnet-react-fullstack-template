@@ -1,0 +1,32 @@
+name: Resolve component images
+description: Check the published images for both gitlinks and prepare a manifest only for RC tags.
+inputs:
+  read-token:
+    description: Optional repository owner's GHCR token with read:packages only
+    required: false
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GHCR_USER: ${{ inputs.read-token && github.repository_owner || github.actor }}
+        GHCR_TOKEN: ${{ inputs.read-token || github.token }}
+      run: |
+        set -euo pipefail
+        case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+          workflow_dispatch:refs/heads/main) mode=verify-images ;;
+          push:refs/tags/v*-rc.*) mode=prepare ;;
+          *) echo "::error::Unexpected image resolution request"; exit 1 ;;
+        esac
+        token=${GHCR_TOKEN:?}
+        unset GHCR_TOKEN
+        DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXXXXXX")
+        export DOCKER_CONFIG
+        cleanup() {
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          rm -rf -- "$DOCKER_CONFIG"
+        }
+        trap cleanup EXIT
+        printf '%s' "$token" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        unset token
+        python3 .github/release.py "$mode"
